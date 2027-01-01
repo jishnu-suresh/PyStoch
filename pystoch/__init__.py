@@ -20,12 +20,13 @@ itself stays lightweight and does not pull in healpy/gwpy/etc.
 
 # Keep this in sync with the version in pyproject.toml.
 # tests/test_version.py fails the build if the two ever drift apart.
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 # name -> submodule it lives in (imported on first access; see __getattr__)
 _LAZY = {
     # the whole calculation
     "run": "pystoch.pipeline",
+    "join": "pystoch.parts",
     # parameters, framesets, results, and map-making
     "PystochParam": "pystoch.parameters",
     "FramesetParam": "pystoch.parameters",

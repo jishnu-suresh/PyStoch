@@ -2,6 +2,7 @@
 import json
 import os
 import pickle
+import shutil
 from collections.abc import Mapping
 
 import h5py
@@ -20,6 +21,12 @@ def free_version(names):
         number += 1
         version = f'_v{number}'
     return version
+
+
+def steps(shape, size=2.5e8):
+    '''Ranges of rows of a large array, each with about 250 MB in double precision.'''
+    rows = max(1, int(size / (16 * np.prod(shape[1:], dtype=float))))
+    return [slice(i, min(i + rows, shape[0])) for i in range(0, shape[0], rows)]
 
 
 SINGLE = {complex: np.complex64, float: np.float32}
@@ -103,11 +110,16 @@ class Hdf5Output:
     Arrays are datasets, and the rest are attributes. The file gets its name when it is complete.'''
     def __init__(self, file_name, precision='double'):
         self.file_name, self.precision, self.scaled = file_name, precision, {}
-        self.part = part_name(file_name)
+        self.part, self.planned = part_name(file_name), 0
         self.file = h5py.File(self.part, 'w')
 
     def array(self, name, shape, dtype):
-        single = self.precision == 'single'
+        '''A new array of zeros, to be filled in pieces. Only maps can be in single precision, not the beam matrices.'''
+        single = self.precision == 'single' and len(shape) == 2 and CONTENTS[name][0][0] == 'frequency'
+        self.planned += np.prod(shape, dtype=float) * np.dtype(SINGLE[dtype] if single else dtype).itemsize
+        free = shutil.disk_usage(os.path.dirname(os.path.abspath(self.part))).free + os.path.getsize(self.part)
+        if self.planned > free:
+            raise ValueError(f'{self.file_name} needs {self.planned / 1e9:.1f} GB, but only {free / 1e9:.1f} GB are free on the disk')
         self.file.create_dataset(name, shape=shape, dtype=SINGLE[dtype] if single else dtype)        # zeros where nothing is written
         self._explain(name)
         if single:
@@ -207,8 +219,8 @@ class Results(Mapping):
         used = np.flatnonzero((freqs >= f_min) & (freqs <= f_max))
         total = np.zeros(array.shape[1:], dtype=array.dtype)
         if used.size:
-            for i in range(used[0], used[-1] + 1, 1024):
-                total = total + array[i:min(i + 1024, used[-1] + 1)].sum(axis=0)
+            for b in steps((used[-1] + 1 - used[0],) + np.shape(array)[1:]):
+                total = total + array[used[0] + b.start:used[0] + b.stop].sum(axis=0)
         return total
 
     def describe(self):

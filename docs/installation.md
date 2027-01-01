@@ -7,7 +7,7 @@ pip install pystoch
 ```
 
 This installs the `pystoch` Python package and four command-line tools:
-`read_frames`, `convert_frames`, `pystoch`, and `pystoch_check`.
+`read_frames`, `convert_frames`, `pystoch`, `pystoch_check`, and `join_maps`.
 
 ## Frame-reading backend
 

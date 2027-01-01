@@ -26,13 +26,15 @@ class PixelSearch(Search):
     def calculate(self, open_output):
         pp, shape, out = self.pp, (len(self.freqs), self.rings.npix), open_output('Pixel', self.pp.nside)
         out['notch_array'] = self.fs.notch_array
+        if pp.beam:         # before the long calculation, because it needs the most space on the disk
+            matrix = out.array('fisher_full_pix', (shape[1], shape[1]), complex)
         self.maps(out.array('map_dirty_pix', shape, complex))
         self.diagonal(out.array('fisher_diag', shape, float))
         if pp.injection:
             out['map_inj'] = pp.inj_map
             self.injection(out.array('map_inj_mat_pix', shape, complex))
         if pp.beam:
-            out['fisher_full_pix'] = self.beam()
+            self.beam(matrix)
         return [out]
 
     def direct(self, f, data, H):
@@ -97,14 +99,29 @@ class PixelSearch(Search):
             self.put(out, 'fisher_diag', b, ((self.fs.sigma_sq_inv[b] * self.keep[b][:, None]) @ times) @ sky)
         self.parallel(work, self.blocks(256), 'Diagonal of the beam matrix')
 
-    def beam(self):
+    def beam(self, out):
         '''The beam matrix, summed over the frequencies.
 
-        It is built up in the Fourier bins of the rings, where each wave n has one place per ring, and
-        goes to the pixels with FFTs at the end.'''
+        It is built up in the Fourier bins of the rings, where each wave n has one place per ring, and goes to the pixels
+        with FFTs at the end. The FFTs of the rows stay inside a ring. So a few rings can be finished and written on their
+        own, and a matrix that does not fit in beam_memory is made in such pieces.'''
+        npix, in_memory = self.rings.npix, isinstance(out, np.ndarray)
+        pieces = self.rings.pieces(npix if in_memory else int(self.pp.beam_memory * 1e9 / (16 * npix)))
+        blocks = self.smooth_blocks()
+        with threadpool_limits(1, user_api='blas'), ThreadPoolExecutor(self.n_thread) as pool, \
+                tqdm(total=len(pieces) * len(blocks), unit='block', leave=False, desc='Pixel beam matrix', bar_format=BAR) as bar:
+            for rings, pixels in pieces:
+                piece = out[pixels] if in_memory else np.zeros((pixels.stop - pixels.start, npix), dtype=complex)
+                self.beam_piece(piece, rings, blocks, pool, bar)
+                if not in_memory:
+                    out[pixels] = piece
+
+    def beam_piece(self, total, chosen, blocks, pool, bar):
+        '''The rows of the beam matrix for the pixels of some rings. total starts with zeros.'''
         rings, npix = self.rings, self.rings.npix
-        total = np.zeros((npix, npix), dtype=complex)
         locks = [threading.Lock() for _ in range(16)]
+        ring_numbers = np.arange(rings.nring)[chosen]
+        first = rings.start[ring_numbers[0]]
 
         def prepare(b):
             '''Waves at the nodes, and the sums over the segments and frequencies of the weights.'''
@@ -127,24 +144,22 @@ class PixelSearch(Search):
             reach = len(n) - 1
             right = sums[reach - i:2 * reach - i + 1] @ by_wave          # (n', node, ring)
             right = (fold @ right.transpose(2, 0, 1).reshape(-1, right.shape[1])).T     # (node, Fourier bin)
-            term = c[:, :, i].conj().T @ right
+            term = c[:, chosen, i].conj().T @ right
             # neighbouring rings go to neighbouring rows, so that threads seldom wait for each other
-            for lock, part in zip(locks, np.array_split(np.arange(rings.nring), len(locks))):
+            for lock, part in zip(locks, np.array_split(ring_numbers, len(locks))):
                 if part.size:
                     with lock:
-                        total[place[part, i]] += term[part]
+                        total[place[part, i] - first] += term[part - ring_numbers[0]]
 
-        with threadpool_limits(1, user_api='blas'), ThreadPoolExecutor(self.n_thread) as pool:
-            for b in tqdm(self.smooth_blocks(), unit='block', leave=False, desc='Pixel beam matrix', bar_format=BAR):
-                block = prepare(b)
-                list(pool.map(partial(add_row, block), range(len(block[0]))))
+        for b in blocks:
+            block = prepare(b)
+            list(pool.map(partial(add_row, block), range(len(block[0]))))
+            bar.update()
 
-            def columns(part):
-                total[part] = rings.to_pixels(total[part])
+        def columns(part):
+            total[part] = rings.to_pixels(total[part])
 
-            def rows(part):
-                total[:, part] = rings.to_pixels(total[:, part].T.conj()).T.conj()
-            parts = [slice(i, min(i + 256, npix)) for i in range(0, npix, 256)]
-            list(pool.map(columns, parts))
-            list(pool.map(rows, parts))
-        return total
+        def rows(part):
+            total[:, part] = rings.to_pixels(total[:, part].T.conj(), chosen).T.conj()
+        list(pool.map(columns, [slice(i, i + 256) for i in range(0, len(total), 256)]))
+        list(pool.map(rows, [slice(i, i + 256) for i in range(0, npix, 256)]))

@@ -60,6 +60,8 @@ and either `raHr`, `decDeg` and `direction`, or `source_list`, must be provided.
 |---|---|---|---|
 | `multithreading` | bool | `True` | Use multithreading. |
 | `multi_threads` | int | `4` | Number of threads (`0` uses all available CPUs). |
+| `beam_memory` | float | `4` | Memory in GB for the pixel beam matrix. A larger matrix is made and written in pieces (HDF5 only). |
+| `part` | str | `None` | One part of the band, for many jobs: `3/10` is the third of ten. `join_maps` joins the results. |
 | `frames_location` | str | — | Parent directory of the framesets (used by `read_frames`). |
 | `output_map_location` | str | *(required)* | Directory where results are written. |
 | `output_format` | str | `hdf5` | `hdf5` or `pickle`. |

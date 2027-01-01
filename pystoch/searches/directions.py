@@ -9,12 +9,12 @@ GROUP = 64          # sources that are calculated together
 
 
 def narrowband_estimates(map_dirty, fisher_diag, deltaF, bias):
-    '''Point estimate, error bar and SNR of a narrowband search for every frequency; 0 where there is no data.'''
+    '''Point estimate, error bar and SNR for every frequency; 0 where there is no data.'''
     with np.errstate(divide='ignore', invalid='ignore'):
         estimate = np.nan_to_num(deltaF * np.real(map_dirty) / fisher_diag, nan=0.0, posinf=0.0, neginf=0.0)
         sigma = np.nan_to_num(deltaF * bias / np.sqrt(fisher_diag), nan=0.0, posinf=0.0, neginf=0.0)
         snr = np.nan_to_num(estimate / sigma, nan=0.0, posinf=0.0, neginf=0.0)
-    return estimate, sigma, snr
+    return {'ptEst': estimate, 'sig': sigma, 'map_snr': snr}
 
 
 class DirectionSearch(Search):
@@ -49,8 +49,7 @@ class DirectionSearch(Search):
         dirty, diagonal = self.maps()
         for i, (name, ra, dec) in enumerate(pp.sources):
             m, d = dirty[:, i].copy(), diagonal[:, i].copy()
-            estimate, sigma, snr = narrowband_estimates(m, d, self.fp.deltaF, self.fp.bias)
-            data = {'ptEst': estimate, 'sig': sigma, 'map_snr': snr, 'map_dirty': m, 'fisher_diag': d, 'notch_array': fs.notch_array,
+            data = {**narrowband_estimates(m, d, self.fp.deltaF, self.fp.bias), 'map_dirty': m, 'fisher_diag': d, 'notch_array': fs.notch_array,
                     'f_actual': fs.notch_array * fs.f_all, 'direction': name, 'raHr': ra, 'decDeg': dec}
             out = open_output('Pixel_NBR', f'{name}_{pp.nside}' if pp.source_list else pp.nside)
             out.update(data)

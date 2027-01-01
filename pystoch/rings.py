@@ -106,12 +106,23 @@ class Rings:
         place = self.bins(n).ravel()
         return sparse.csr_matrix((np.ones(place.size), (place, np.arange(place.size))), shape=(self.npix, place.size))
 
-    def to_pixels(self, folded):
-        '''From the Fourier bins of the rings to the pixels, along the last axis.'''
+    def to_pixels(self, folded, rings=slice(None)):
+        '''From the Fourier bins of the rings to the pixels, along the last axis. It can have some neighbouring rings only.'''
         out = np.empty_like(folded)
-        for pixels in self.pixels:
-            out[..., pixels] = sfft.fft(folded[..., pixels], axis=-1)
+        chosen = np.arange(self.nring)[rings]
+        for (_, same_size), pixels in zip(self.groups, self.pixels):
+            pixels = pixels[(same_size >= chosen[0]) & (same_size <= chosen[-1])] - self.start[chosen[0]]
+            if pixels.size:
+                out[..., pixels] = sfft.fft(folded[..., pixels], axis=-1)
         return out
+
+    def pieces(self, rows):
+        '''Ranges of neighbouring rings with at most this number of pixels (or one ring), and their ranges of pixels.'''
+        edges, ends = [0], self.start + self.size
+        while edges[-1] < self.nring:
+            first = edges[-1]
+            edges.append(max(first + 1, int(np.searchsorted(ends, self.start[first] + rows, side='right'))))
+        return [(slice(a, b), slice(int(self.start[a]), int(ends[b - 1]))) for a, b in zip(edges[:-1], edges[1:])]
 
     def synthesis(self, a, K):
         '''sum_n a_n exp(-i n RA) in every pixel, for a as (frequency, ring, n). Overwrites a.'''
