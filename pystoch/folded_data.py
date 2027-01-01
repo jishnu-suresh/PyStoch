@@ -13,14 +13,19 @@ def frame_file(frame_param):
 
 
 def band(parameters, frame_param):
-    '''All the frequencies in the frames, and the range of bins from f_min to f_max. 0 means the edge of the available band.'''
+    '''All the frequencies in the frames, and the range of bins from f_min to f_max, or of one part of it. 0 means the edge of the available band.'''
     freqs = np.arange(frame_param.flow, frame_param.fhigh + frame_param.deltaF / 2.0, frame_param.deltaF)
     f_min = frame_param.flow if parameters.f_min == 0 else parameters.f_min
     f_max = frame_param.fhigh if parameters.f_max == 0 else parameters.f_max
     used = np.flatnonzero((freqs >= f_min) & (freqs <= f_max))
     if used.size < 2:
         raise ValueError(f'Fewer than two frequency bins between {f_min} Hz and {f_max} Hz')
-    return freqs, slice(int(used[0]), int(used[-1]) + 1)
+    number, parts = getattr(parameters, 'part_numbers', (1, 1))
+    # the same edges in every job, so that each bin is in one part only
+    edges = [int(used[0]) + used.size * i // parts for i in range(parts + 1)]
+    if used.size < 2 * parts:
+        raise ValueError(f'{parts} parts are too many for {used.size} frequency bins: each needs at least two')
+    return freqs, slice(edges[number - 1], edges[number])
 
 
 class FoldedArray:

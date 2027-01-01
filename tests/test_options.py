@@ -60,9 +60,10 @@ def test_joint_maps_are_the_sum_of_the_original_results(two_baselines, output):
                 assert_same(joint[name.split('/')[1]][:], a[name] + b[name], LIMIT[basis], name)
 
 
-def test_joint_narrowband_search(two_baselines):
+@pytest.mark.parametrize('output', [['hdf5'], ['hdf5', '--param_precision', 'single'], ['pickle']])
+def test_joint_narrowband_search(two_baselines, output):
     '''The joint estimate is the average with weights 1 / sigma^2, also if the bias factors differ.'''
-    two_baselines('--param_nbr', 'yes', change={('high_H1V1', 'bias'): '1.2'})
+    two_baselines('--param_nbr', 'yes', '--param_output_format', *output, change={('high_H1V1', 'bias'): '1.2'})
     a, b, joint = results('Pixel_NBR_high_4*'), results('Pixel_NBR_high_H1V1*'), results('Pixel_NBR_joint*')
     wa, wb = a['fisher_diag'], b['fisher_diag']
     assert_same(joint['ptEst'], (a['ptEst'] * wa + b['ptEst'] * wb) / (wa + wb), 1e-12)

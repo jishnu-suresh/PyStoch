@@ -94,6 +94,9 @@ They are documented in full under their defining modules below.
 
 .. automodule:: pystoch.combine
    :members:
+
+.. automodule:: pystoch.parts
+   :members:
 ```
 
 ## Command-line entry points
@@ -109,5 +112,8 @@ They are documented in full under their defining modules below.
    :members:
 
 .. automodule:: pystoch.cli.check_maps
+   :members:
+
+.. automodule:: pystoch.cli.join_maps
    :members:
 ```

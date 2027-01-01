@@ -18,6 +18,8 @@ Full O3 H1L1 folded data, 20 to 1726 Hz, 898 segments, O3 notch list, 4 processo
 | 100 directions (`source_list`) | 12 h | | 9 s | 0.8 GB |
 | Three baselines and their joint map, nside 16 | | | 51 s | 0.8 GB |
 
+Nside 64 with the beam matrix (39 GB) from 100 to 164 Hz took 3 minutes with 6 GB of memory, and agrees with the direct formula to 1e-11.
+
 The last two columns are for hdf5, the default. Pickle files need the whole result in the memory, about 4 GB for nside 16. The last row
 uses the same O3 H1L1 data three times, with the positions of H1L1, H1V1 and L1V1: it is a test of the speed only.
 
@@ -75,7 +77,8 @@ of the original, set `nbr_nside: 256`.
 - A wrong detector, polarization or frameset raises an error and no longer ends Python.
 - `pystoch_functions.py` is now `folded_data.py`, `spectrum.py`, `seeds.py` and `sph.py`. The old imports still work.
 - The style is checked with `ruff` at every push.
-- 145 tests, which take about a minute.
+- New in 1.4: `part` and `join_maps` for many jobs and `beam_memory` for large beam matrices. See `CHANGELOG.md`.
+- 160 tests, which take about a minute.
 
 ## Bugs fixed
 

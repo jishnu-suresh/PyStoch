@@ -49,10 +49,12 @@ class PystochParam:
         'sph': ('sph', bool, None, 'make maps in the spherical harmonic (SpH) basis'),
         'lmax': ('lmax', int, None, 'largest l (default: 2 nside)'),
         'beam': ('beam', bool, False, 'calculate the broadband beam matrix'),
+        'beam_memory': ('beam_memory', float, 4.0, 'memory in GB for the pixel beam matrix; a larger one is made and written in pieces (hdf5)'),
         'output_map_path': ('output_map_location', str, None, 'folder for the results'),
         'output_format': ('output_format', str, 'hdf5', 'hdf5 or pickle'),
         'precision': ('precision', str, 'double', 'precision of the saved maps: double or single; the calculation is always double'),
         'combine_baselines': ('combine_baselines', bool, False, 'also save the joint maps of all the processed framesets'),
+        'part': ('part', str, None, 'for many jobs: 3/10 is the third of ten parts of the band; join_maps joins the results'),
         'multi_thread': ('multithreading', bool, True, 'use more than one thread'),
         'n_thread': ('multi_threads', int, 4, 'number of threads, 0 for all processors'),
         'nbr': ('nbr', bool, False, 'narrowband search in the direction raHr, decDeg'),
@@ -93,6 +95,23 @@ class PystochParam:
             return 1
         return self.n_thread or os.cpu_count()
 
+    @property
+    def part_numbers(self):
+        '''(3, 10) for part: 3/10. Without parts it is (1, 1).'''
+        if not self.part:
+            return 1, 1
+        found = re.fullmatch(r'\s*(\d+)\s*/\s*(\d+)\s*', str(self.part))
+        number, parts = (int(x) for x in found.groups()) if found else (0, 0)
+        if not 1 <= number <= parts:
+            raise ValueError(f"part must be like 3/10, from 1/10 to 10/10, and not '{self.part}'")
+        return number, parts
+
+    @property
+    def part_label(self):
+        '''_part03of10 for the names of the files, or nothing.'''
+        number, parts = self.part_numbers
+        return f'_part{number:0{len(str(parts))}d}of{parts}' if self.part else ''
+
     def _check(self, info_logger):
         for key in ('nside', 'pixel', 'sph', 'beam', 'f_max', 'output_map_path'):
             if getattr(self, key) is None:
@@ -109,6 +128,9 @@ class PystochParam:
             raise ValueError("precision: single needs output_format: hdf5")
         if self.GW_polarization not in POLARIZATIONS:
             raise ValueError("GW_polarization must be T, V or S")
+        if not self.beam_memory > 0:
+            raise ValueError("beam_memory must be more than 0")
+        _ = self.part_numbers       # raises an error if part is wrong
         if self.lmax is None:
             self.lmax = 2 * self.nside
 

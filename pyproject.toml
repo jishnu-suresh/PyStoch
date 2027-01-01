@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pystoch"
-version = "1.3.0"
+version = "1.4.0"
 description = "A Python package for Stochastic Gravitational Wave background map-making from folded data"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -52,6 +52,7 @@ Issues = "https://github.com/jishnu-suresh/PyStoch/issues"
 read_frames = "pystoch.cli.read_frames:main"
 convert_frames = "pystoch.cli.convert_frames:main"
 pystoch = "pystoch.cli.make_maps:main"
+join_maps = "pystoch.cli.join_maps:main"
 pystoch_check = "pystoch.cli.check_maps:main"
 
 [tool.setuptools]

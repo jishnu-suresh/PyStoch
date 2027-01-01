@@ -31,7 +31,7 @@ def write_final_parameters(parameters, framesets, datasets):
     config['Run_Parameters'] = {k: str(v) for k, v in vars(parameters).items()}
     for name in datasets:
         config[name] = dict(framesets[name])
-    with open(os.path.join(parameters.output_map_path, 'run_parameters.ini'), 'w') as f:
+    with open(os.path.join(parameters.output_map_path, f'run_parameters{parameters.part_label}.ini'), 'w') as f:
         config.write(f)
 
 
@@ -43,7 +43,7 @@ class OutputFiles:
         self.parameters, self.files, self.names = parameters, [], []
         self.kind, self.end = OUTPUTS[parameters.output_format]
         polarization = '' if parameters.GW_polarization == 'T' else f'_{parameters.GW_polarization}'
-        self.pattern = os.path.join(parameters.output_map_path, f'{prefix}{{}}_{name}{polarization}_{{}}_{time.strftime("%d%m%Y")}{{}}.{{}}')
+        self.pattern = os.path.join(parameters.output_map_path, f'{prefix}{{}}_{name}{polarization}_{{}}_{time.strftime("%d%m%Y")}{parameters.part_label}{{}}.{{}}')
         self.start, self.start_cpu = time.time(), time.process_time()
 
     def open(self, basis, label):

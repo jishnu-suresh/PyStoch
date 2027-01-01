@@ -106,6 +106,55 @@ pystoch --datasets O3_H1L1 O3_H1V1 O3_L1V1 --param_combine_baselines yes
   baseline counts less. This assumes independent noise and a weak signal.
 - For a narrowband search the joint estimate is the average with weights 1/sigma^2.
 
+## Many jobs on a cluster
+
+`part: 3/10` calculates the third of ten parts of the band from `f_min` to `f_max`. Run one job for each part, with the same
+parameters, and then join the results. In a Slurm script:
+
+```bash
+#SBATCH --array=1-10
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=4G
+pystoch --param_part ${SLURM_ARRAY_TASK_ID}/10 --param_n_thread 4
+```
+
+In an HTCondor submit file, where the numbers start at 0:
+
+```text
+job = $(Process) + 1
+arguments = "--param_part $INT(job)/10 --param_n_thread 4"
+request_cpus = 4
+request_memory = 4GB
+queue 10
+```
+
+When all the jobs are done:
+
+```bash
+join_maps output/*part*of10*
+```
+
+or `pystoch.join(files)` in Python. This gives the same files as a run over the whole band.
+
+- The place of every frequency comes from the numbers inside the files. The names and the order of the files, and the order in
+  which the jobs finish, do not matter.
+- `join_maps` stops with a message if a part is missing or there twice, if the parts have different parameters, or if there is a
+  gap or an overlap in the frequencies. For a missing part, run only that job again.
+- At the end it compares three frequencies of each part with the joined file.
+- It works for both bases, `source_list`, `combine_baselines` and injections. The parts are not deleted.
+
+## Large maps
+
+The size of the pixel beam matrix grows with the fourth power of `nside`: 2.4 GB for nside 32, 39 GB for nside 64 and 620 GB for
+nside 128. If it is larger than `beam_memory` (in GB), it is made in pieces that go to the HDF5 file one after the other. The result
+is the same. More pieces take more time, so give it the memory that you can spare.
+
+Read it in pieces too: `results["fisher_full_pix"][:1000]` reads 1000 rows.
+
+- The maps for every frequency are also large: 64 GB for nside 64 and the O3 band from 20 to 1726 Hz, or 32 GB with
+  `precision: single`. PyStoch stops at the start if there is not enough space on the disk.
+- With `part`, every job writes a whole beam matrix, and `join_maps` adds them. Use few parts if the matrix is large.
+
 ## Polarizations
 
 `GW_polarization` is `T` (tensor: plus and cross), `V` (vector: x and y) or `S`

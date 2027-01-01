@@ -142,6 +142,17 @@ They need the same frequency bins. The same file cannot be used twice, and two f
 this is right for two observing runs, and wrong if the data overlap. The noise weights are already in the maps, so they are added
 without another weight. This assumes independent noise and a weak signal.
 
+### Many jobs on a cluster
+
+`part: 3/10` calculates the third of ten parts of the band. Run a job for each part with the same parameters, for example
+`pystoch --param_part ${SLURM_ARRAY_TASK_ID}/10`, and join the results with
+
+```
+join_maps output/*part*of10*
+```
+
+The order of the files does not matter. Missing or double parts, different parameters and gaps in the frequencies stop it with a message.
+
 ### Polarizations
 
 `GW_polarization` is `T` (tensor), `V` (vector) or `S` (scalar), with the definitions of arXiv:0903.0528.
@@ -150,6 +161,8 @@ without another weight. This assumes independent noise and a weak signal.
 
 The folded data are read, and the hdf5 maps written, a part of the band at a time. `precision: single` halves the size of the maps
 (hdf5 only, about 7 digits). The calculation and the beam matrices stay in double precision.
+
+A beam matrix that is larger than `beam_memory` (4 GB) is made and written in pieces. For nside 64 it has 39 GB.
 
 ### More detectors
 
@@ -197,9 +210,9 @@ broadband = maps.broadband('map_dirty_pix', f_min=20, f_max=500).real
 | `detectors.py`, `seeds.py` | detector positions, sidereal time, antenna response; the directions of a search |
 | `searches/` | the fast sums: `pixels.py`, `harmonics.py`, `directions.py`, with the common part in `base.py`. The method is explained in `__init__.py` |
 | `rings.py`, `sph.py` | waves on the rings of a map; spherical harmonics |
+| `parts.py`, `combine.py` | joining the parts of a band; adding baselines |
 | `reference.py` | `calculate_maps()`, the direct calculation |
 | `output.py` | the result files, the summary and `load_results()` |
-| `combine.py` | joint maps of several baselines |
 | `pystoch_functions.py`, `pystoch_class_and_mapping.py` | the old names, for older scripts |
 | `cli/` | the programs for the terminal, which only read the options |
 

@@ -4,6 +4,20 @@ All notable changes to PyStoch are documented in this file. The format is based
 on [Keep a Changelog](https://keepachangelog.com/), and the project aims to
 follow semantic versioning.
 
+## [1.4.0] - 2027-01-01
+
+The maps and beam matrices are the same as those of 1.3.0.
+
+### Added
+- `part` and the program `join_maps` (`pystoch.join()` in Python): split the band over many jobs and join the results. The order of
+  the frequencies, missing parts and different parameters are checked.
+- `beam_memory`: a beam matrix that does not fit in the memory is made and written in pieces, for nside 64 and more.
+- A run stops at the start if there is not enough space on the disk.
+
+### Fixed
+- `combine_baselines` with `nbr` stopped with an error for HDF5 output, the default, after the results of the single baselines
+  were written. It worked with pickle.
+
 ## [1.3.0] - 2027-01-01
 
 The results agree with 1.2.5 to rounding error, apart from the items under "Changed" and "Fixed". `CHANGES.md` has the details,
