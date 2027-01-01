@@ -6,9 +6,9 @@ import pystoch
 
 
 def test_public_names_resolve_to_submodule_objects():
+    from pystoch import detectors as D
     from pystoch import pystoch_class_and_mapping as M
     from pystoch import pystoch_functions as F
-    from pystoch import detectors as D
 
     assert pystoch.PystochParam is M.PystochParam
     assert pystoch.calculate_maps is M.calculate_maps
@@ -30,7 +30,7 @@ def test_all_lists_public_names():
 def test_unknown_attribute_raises():
     import pytest
     with pytest.raises(AttributeError):
-        pystoch.does_not_exist
+        pystoch.does_not_exist  # noqa: B018
 
 
 def test_import_pystoch_is_lightweight():
@@ -49,9 +49,9 @@ def test_import_pystoch_is_lightweight():
 def test_lazy_access_triggers_import():
     code = (
         "import sys, pystoch;"
-        "assert 'pystoch.pystoch_class_and_mapping' not in sys.modules;"
+        "assert 'pystoch.parameters' not in sys.modules;"
         "pystoch.PystochParam;"
-        "assert 'pystoch.pystoch_class_and_mapping' in sys.modules;"
+        "assert 'pystoch.parameters' in sys.modules;"
         "print('ok')"
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)

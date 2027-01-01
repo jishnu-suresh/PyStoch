@@ -6,8 +6,8 @@ PyStoch is distributed on [PyPI](https://pypi.org/project/pystoch/):
 pip install pystoch
 ```
 
-This installs the `pystoch` Python package and three command-line tools:
-`read_frames`, `convert_frames`, and `pystoch`.
+This installs the `pystoch` Python package and four command-line tools:
+`read_frames`, `convert_frames`, `pystoch`, and `pystoch_check`.
 
 ## Frame-reading backend
 
