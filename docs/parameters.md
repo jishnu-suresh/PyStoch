@@ -24,7 +24,7 @@ and `f_max` are **required**.
 | `alpha` | float | `None` | Power-law spectral index. Either `alpha` or `Hf_file` must be given. |
 | `fRef` | float | `25.0` | Reference frequency (Hz) of the analysis. |
 | `Hf_file` | str | `None` | Path to a text file giving `H(f)` directly (overrides `alpha`). |
-| `GW_polarization` | str | `T` | GW polarization. Tensor (`T`) is the currently active option. |
+| `GW_polarization` | str | `T` | `T` tensor, `V` vector, `S` scalar. |
 
 ## Notching
 
@@ -36,7 +36,7 @@ and `f_max` are **required**.
 ## Narrowband radiometer (NBR)
 
 When `nbr` is `True`, PyStoch forces `pixel=True` and `sph=beam=injection=False`,
-and `raHr`, `decDeg`, and `direction` must all be provided.
+and either `raHr`, `decDeg` and `direction`, or `source_list`, must be provided.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -44,6 +44,8 @@ and `raHr`, `decDeg`, and `direction` must all be provided.
 | `raHr` | float | `None` | Right ascension of the source (hours). |
 | `decDeg` | float | `None` | Declination of the source (degrees). |
 | `direction` | str | `None` | Name/label of the source direction. |
+| `source_list` | str | `None` | Text file with many sources: name, `raHr`, `decDeg` on each line. |
+| `nbr_nside` | int | `0` | `0`: the exact direction. `256`: the centre of an `nside` 256 pixel, as up to version 1.2.5. |
 
 ## Injection
 
@@ -60,6 +62,10 @@ and `raHr`, `decDeg`, and `direction` must all be provided.
 | `multi_threads` | int | `4` | Number of threads (`0` uses all available CPUs). |
 | `frames_location` | str | — | Parent directory of the framesets (used by `read_frames`). |
 | `output_map_location` | str | *(required)* | Directory where results are written. |
+| `output_format` | str | `hdf5` | `hdf5` or `pickle`. |
+| `precision` | str | `double` | Precision of the saved maps: `double` or `single` (HDF5 only). |
+| `combine_baselines` | bool | `False` | Also save the joint maps of all the processed framesets. |
+| `detector_file` | str | `None` | Ini file with more detectors. |
 
 ## Frame conversion channels
 

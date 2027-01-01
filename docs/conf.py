@@ -13,7 +13,7 @@ author = "Anirban Ain, Jishnu Suresh, Sudhagar Suyamprakasam, Sanjit Mitra"
 try:
     from pystoch import __version__ as release
 except Exception:
-    release = "1.2.3"
+    release = "1.3.0"
 version = ".".join(release.split(".")[:2])
 
 # -- General configuration ---------------------------------------------------
@@ -29,7 +29,7 @@ extensions = [
 # Heavy / compiled scientific dependencies are mocked so the docs build
 # without installing them on Read the Docs.
 autodoc_mock_imports = [
-    "numpy", "scipy", "healpy", "astropy", "h5py", "tqdm", "gwpy",
+    "scipy", "healpy", "astropy", "h5py", "tqdm", "gwpy", "threadpoolctl",
     "lal", "lalframe",
 ]
 
@@ -42,6 +42,7 @@ autodoc_default_options = {
 napoleon_numpy_docstring = True
 napoleon_google_docstring = False
 
+myst_enable_extensions = ["dollarmath"]
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 master_doc = "index"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]

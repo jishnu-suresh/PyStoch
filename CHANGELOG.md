@@ -4,6 +4,37 @@ All notable changes to PyStoch are documented in this file. The format is based
 on [Keep a Changelog](https://keepachangelog.com/), and the project aims to
 follow semantic versioning.
 
+## [1.3.0] - 2027-01-01
+
+The results agree with 1.2.5 to rounding error, apart from the items under "Changed" and "Fixed". `CHANGES.md` has the details,
+timings and the comparison.
+
+### Added
+- Much faster calculation in both bases, for the beam matrices and for single directions.
+- `pystoch.run()`: the whole calculation from Python.
+- `source_list`: many sources in one narrowband run.
+- `combine_baselines`: joint maps of several baselines.
+- Vector and scalar polarizations (`GW_polarization: V` or `S`).
+- `output_format`, `precision`, a JSON summary of each run, and `load_results()`.
+- `detector_file`: more detectors without a change of the code.
+- `pystoch_check`: compares the fast and the direct calculation for your data.
+- Every run checks the order of the frequencies.
+- Tests against results of the original code for O3-HL data, and with a simulated source of known strength.
+- An example notebook, `examples/first_map.ipynb`.
+
+### Changed
+- Result files are never replaced: a second run on the same day gets `_v2`, then `_v3`.
+- `read_frames` keeps an edited `framesets.ini` as `framesets_old.ini`.
+- Wrong detectors, polarizations and framesets raise `ValueError` and no longer end Python.
+- The results are written as HDF5. `output_format: pickle` gives the files of before.
+- The narrowband search uses the exact direction. `nbr_nside: 256` gives the results of before.
+- Files without `beam: True` have no beam matrix; it was full of zeros.
+- `threadpoolctl` is a new dependency, and Python 3.9 is the oldest version.
+
+### Fixed
+- Notches that are only partly inside the band, `--param_file`, `--param_Hf_file` without `Hf_file` in the parameter file, and
+  `injection` without `beam`.
+
 ## [1.2.5] - 2026-06-30
 
 ### Fixed

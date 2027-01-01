@@ -45,8 +45,8 @@ def test_same_detector_zero_time_delay():
     assert float(np.squeeze(td)) == pytest.approx(0.0, abs=1e-12)
 
 
-def test_unknown_polarization_exits():
-    with pytest.raises(SystemExit):
+def test_unknown_polarization_is_an_error():
+    with pytest.raises(ValueError):
         D.combined_antenna_response_t_delay(
             "H1", "L1", np.array([[1.2e9]]), 0.5, 1.0, GW_polarization="Z"
         )
@@ -68,17 +68,17 @@ def test_complex_getlm_shape(lmax):
     out = F.complex_getlm(lmax)
     assert out.shape == (2, (lmax + 1) ** 2)
     # m runs from -lmax..lmax, l from |m|..lmax
-    l, m = out
-    assert np.all(np.abs(m) <= l)
-    assert l.max() == lmax and m.min() == -lmax and m.max() == lmax
+    l_all, m = out
+    assert np.all(np.abs(m) <= l_all)
+    assert l_all.max() == lmax and m.min() == -lmax and m.max() == lmax
 
 
 def test_fisher_zeros_structure():
     lmax = 3
     q = (lmax + 1) ** 2
     fz = F.fisher_zeros(np.ones((q, q)))
-    l = F.complex_getlm(lmax)[0]
-    odd = (l[:, None] + l[None, :]) % 2 == 1
+    l_all = F.complex_getlm(lmax)[0]
+    odd = (l_all[:, None] + l_all[None, :]) % 2 == 1
     assert np.all(fz[odd] == 0.0)
     assert np.all(fz[~odd] == 1.0)
 

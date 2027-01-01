@@ -1,109 +1,94 @@
-#!/usr/bin/env python
-
-import glob
-import sys
-import os
-import logging
+'''read_frames: find the framesets (folders with folded gwf frames) and write their parameters to framesets.ini.'''
 import argparse
 import configparser
-from typing import List
+import filecmp
+import glob
+import os
+import shutil
+import sys
+
+import numpy as np
 from gwpy.timeseries import TimeSeriesDict
 
-from pystoch._logging import info_logger, error_logger, setup_logging
+from pystoch._logging import error_logger, info_logger, setup_logging
+from pystoch.output import free_version, part_name
 
-def process_directory(root: str, name: str, parameter_file) -> None:
-    try:
-        dir_full = os.path.join(root, name)
-        files = [ff for ff in os.listdir(dir_full) if os.path.isfile(os.path.join(dir_full, ff))]
-        files_full_path = sorted(glob.glob(dir_full+'/*.gwf'))
-    except Exception as e:
-        error_logger.error(f"Error while reading files: {e}", exc_info=True)
+FRAMESETS_FILE = './framesets.ini'
+
+CHANNELS = ('deltaF', 'fhigh', 'flow', 'foldedSegmentDuration', 'GPStime', 'winFactor', 'w1w2bar', 'bias')
+
+
+def find_frames(folder):
+    '''The gwf files of a folder in the order of time, and the two detectors from the name of the first.'''
+    files = sorted(glob.glob(os.path.join(glob.escape(folder), '*.gwf')))
+    if not files:
+        return files, None, None
+    baseline = os.path.basename(files[0]).split('_')[1]
+    return files, baseline[:2], baseline[2:]
+
+
+def read_parameters(folder):
+    '''The section of framesets.ini for one folder, or None if it has no frames.'''
+    files, ifo1, ifo2 = find_frames(folder)
+    if not files:
+        return None
+    names = [f'{ifo1}{ifo2}:{channel}' for channel in CHANNELS]
+    data = TimeSeriesDict.read(files[0], names)
+    # the channels are arrays with one number; NumPy no longer turns those into a number by itself
+    value = {channel: np.ravel(data[name].value)[0] for channel, name in zip(CHANNELS, names)}
+    start, duration = value['GPStime'], value['foldedSegmentDuration']
+    return {
+        'path': folder, 'total_frames': len(files), 'process': True, 'ifo1': ifo1, 'ifo2': ifo2,
+        **{key: float(value[key]) for key in ('deltaF', 'fhigh', 'flow', 'winFactor', 'w1w2bar', 'bias')},
+        'segDuration': int(duration), 'GPSStart': int(start), 'GPSEnd': int(start + duration * len(files)),
+    }
+
+
+def keep_old(file_name, new):
+    '''Keep a copy of framesets.ini, which may have been edited, if the new one is different.'''
+    if not os.path.exists(file_name) or filecmp.cmp(file_name, new, shallow=False):
         return
-    info_logger.info(f"Frame directory: {dir_full}")
+    stem, end = os.path.splitext(file_name)
+    old = f"{stem}_old{free_version(lambda version: [f'{stem}_old{version}{end}'])}{end}"
+    shutil.copy2(file_name, old)
+    print(f'The {file_name} that was here is now {old}. Copy your changes from it if you had edited it.')
 
-    if not files_full_path:
-        info_logger.info(f"There are no frames in {dir_full}\n")
-        return
 
-    nn = len(files_full_path)
-    info_logger.info(f"{nn} Frames available for processing in this directory.")
-    ifo_info = files[0].split("_")[1]
-    ifo1_name, ifo2_name = ifo_info[:2], ifo_info[2:]
-    baseline = ifo1_name+ifo2_name
+def build_parser():
+    parser = argparse.ArgumentParser(prog='read_frames', description='Look for framesets under frames_location and write framesets.ini.')
+    parser.add_argument('--param_file', default='./parameters.ini', help='parameter file (default: ./parameters.ini)')
+    parser.add_argument('--log_file', default='', help='log file (default: the screen)')
+    parser.add_argument('--err_file', default='readframe.err', help='error file')
+    return parser
 
-    try:
-        chnl_list = [baseline+':deltaF',baseline+':fhigh', baseline+':flow',baseline+':foldedSegmentDuration',baseline+':GPStime',baseline+':winFactor',baseline+':w1w2bar',baseline+':bias' ]
-        deltaF, fhigh, flow, segDuration, GPSStart, winFactor, w1w2bar, bias =  read_channels(files_full_path[0], chnl_list)
-        write_frame_parameters(name, dir_full, nn, ifo1_name, ifo2_name, deltaF, fhigh, flow, winFactor, w1w2bar, bias, segDuration, GPSStart, parameter_file)
-    except Exception as e:
-        error_logger.error(f"One or more expected channel(s) not found.\nError: {e}\n")
 
-    info_logger.info(f"Baseline: {baseline}\n")
-
-def write_frame_parameters(name: str, dir_full: str, nn: int, ifo1_name: str, ifo2_name: str, deltaF: float, 
-                           fhigh: float, flow: float, winFactor: float, w1w2bar: float, bias: float, 
-                           segDuration: int, GPSStart: int, parameter_file) -> None:
-    GPSEnd = GPSStart + segDuration*nn
-    info_logger.info(f"Frequency Information: deltaF {float(deltaF)}, flow {float(flow)}, fhigh {float(fhigh)}.")
-    info_logger.info(f"Time Information: segDuration {int(segDuration)}, GPSStart {int(GPSStart)}, GPSEnd {int(GPSEnd)}.")
-    parameter_file.write("[{}]".format(name))
-    parameter_file.write(f"\npath:  {dir_full}")
-    parameter_file.write(f"\ntotal_frames: {nn}")
-    parameter_file.write("\nprocess:  True")
-    parameter_file.write(f"\nifo1:  {ifo1_name}")
-    parameter_file.write(f"\nifo2:  {ifo2_name}")
-    parameter_file.write(f"\ndeltaF:  {float(deltaF)}")
-    parameter_file.write(f"\nfhigh:  {float(fhigh)}")
-    parameter_file.write(f"\nflow:  {float(flow)}")
-    parameter_file.write(f"\nwinFactor: {float(winFactor)}")
-    parameter_file.write(f"\nw1w2bar: {float(w1w2bar)}")
-    parameter_file.write(f"\nbias: {float(bias)}")
-    parameter_file.write(f"\nsegDuration:  {int(segDuration)}")
-    parameter_file.write(f"\nGPSStart:  {int(GPSStart)}")
-    parameter_file.write(f"\nGPSEnd:  {int(GPSEnd)}\n")
-
-def read_channels(frame: str, chnl_list: List[str]) -> List[float]:
-    '''A wrapper function that uses gwpy to get data from frames.'''
-    data = TimeSeriesDict.read(frame, chnl_list)
-    output = [data[chnl].value for chnl in chnl_list]
-    return output
-
-def parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Read parameters.ini file path from command line")
-    parser.add_argument('--param_file', type=str, default="./parameters.ini",
-                        help="Path to the parameters.ini file")
-    parser.add_argument('--log_file', type=str, default='', help='Path to the log file (optional)')
-    parser.add_argument('--err_file', type=str, default='readframe.err', help='Path to the error file (optional)')
-    return parser.parse_args()
-
-def main() -> None:
-    print(f"\nA code to check the available frames and prepare parameter list for PyStoch\n")
-    args = parse_arguments()
-
+def main():
+    args = build_parser().parse_args()
     setup_logging(args.log_file, args.err_file)
+    config = configparser.ConfigParser()
+    if not config.read(args.param_file):
+        error_logger.error(f'Parameter file not found: {args.param_file}')
+        sys.exit(f'ERROR: parameter file not found: {args.param_file}')
+
+    with open(part_name(FRAMESETS_FILE), 'w') as out:
+        for root, folders, _ in os.walk(config.get('parameters', 'frames_location'), topdown=False):
+            for name in folders:
+                folder = os.path.join(root, name)
+                try:
+                    section = read_parameters(folder)
+                except Exception as e:
+                    error_logger.error(f'{folder} is not in framesets.ini', exc_info=True)
+                    print(f'WARNING: {folder} is not in framesets.ini: {e}')
+                    continue
+                if section is None:
+                    info_logger.info(f'There are no frames in {folder}')
+                    continue
+                out.write(f'[{name}]\n' + ''.join(f'{key}: {value}\n' for key, value in section.items()) + '\n')
+                info_logger.info(f'{folder}: {section}')
+    keep_old(FRAMESETS_FILE, part_name(FRAMESETS_FILE))
+    os.replace(part_name(FRAMESETS_FILE), FRAMESETS_FILE)
+    print('Frame list prepared. Check framesets.ini (and edit it if needed) before running PyStoch.')
 
 
-    try:
-        if not os.path.isfile(args.param_file):
-            error_logger.error(f"Error: parameters.ini file not found: {args.param_file}", exc_info=True)
-            sys.exit(1)
-    except Exception as e:
-        error_logger.error(f"Error: Failed to check if the file exists: {args.param_file}\nError: {e}", exc_info=True)
-        sys.exit(1)
-
-    param = configparser.ConfigParser()
-    param.read(args.param_file)
-    frames_path = param.get('parameters', 'frames_location')
-
-    with open("./framesets.ini", "w") as parameter_file:
-        for root, dirs, _ in os.walk(frames_path, topdown=False):
-            for name in dirs:
-                process_directory(root, name, parameter_file)
-
-    info_logger.info(f"Frame list prepared\n")
-    print(f"Frame list prepared. Check frame details and edit parameter file (if needed) before running PyStoch.\n")
-    
-    logging.shutdown() # ensure all logging output has been flushed
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

@@ -1,450 +1,149 @@
-#=============== detectors: a library of detector functions (location and antenna patterns) ===============#
-# This code is a part of the PyStoch Package.
-# authors: Anirban Ain (anirban.ain@ligo.org), Jishnu Suresh (jishnu.suresh@ligo.org),
-# Sudhagar Suyamprakasam (sudhagar.suyamprakasam@ligo.org) and Sanjit Mitra (sanjit.mitra@ligo.org)
-#------------------------------------------------------------------------------------------------------------
+'''Detector locations and responses, sidereal time, and the response of a pair of detectors.
 
-import sys
+Authors: Anirban Ain, Jishnu Suresh, Sudhagar Suyamprakasam and Sanjit Mitra.
+'''
+import configparser
+
 import numpy as np
-from numpy import sin as SIN
-from numpy import cos as COS
-from numpy import array as ARRAY
 
-#------------------------------------------------------------------------------------------------------------
+C_SI = 299792458e0                      # speed of light in vacuum, m s^-1
+EARTH_RATE = 7.292115838261945e-05      # rotation of the Earth, rad s^-1
+GPS2000 = 630720013.0                   # GPS time of 1/1/2000 00:00:00 UTC
+POLARIZATIONS = ('T', 'V', 'S')          # tensor, vector, scalar
+GMST2000 = 1.7446930362926378           # Greenwich mean sidereal time at GPS2000, rad
 
-# Speed of light in vacuum, m s^-1
-C_SI = 299792458e0
+# Names, precision, location (m, from the centre of the Earth) and response matrix (row by row).
+# https://dcc.ligo.org/public/0072/P000006/000/P000006-D.pdf
+# https://journals.aps.org/prd/pdf/10.1103/PhysRevD.63.042003
+_TABLE = [
+    (('GEO', 'G1', 'G'), 'float64',
+     [3856309.94926, 666598.95631699, 5019641.41724999],
+     [-0.096824981272, -0.365782320499, 0.12213729322,
+      -0.365782320499, 0.222968116403, 0.249717414379,
+      0.12213729322, 0.249717414379, -0.126143142581]),
+    (('LHO', 'H1', 'H2', 'H'), 'float64',
+     [-2161414.92635999, -3834695.17889, 4600350.22664],
+     [-0.392614096403, -0.077613413334, -0.247389048338,
+      -0.077613413334, 0.319524079561, 0.227997839451,
+      -0.247389048338, 0.227997839451, 0.073090031743]),
+    (('LLO', 'L1', 'L'), 'float64',
+     [-74276.0447238, -5496283.71970999, 3224257.01744],
+     [0.411280870438, 0.140210270882, 0.247294589877,
+      0.140210270882, -0.109005689621, -0.181615635753,
+      0.247294589877, -0.181615635753, -0.302275151014]),
+    (('VIRGO', 'V1', 'V'), 'float64',
+     [4546374.099, 842989.697626, 4378576.96241],
+     [0.243874043226, -0.099083781242, -0.232576221228,
+      -0.099083781242, -0.447825849056, 0.187833100557,
+      -0.232576221228, 0.187833100557, 0.20395180583]),
+    (('KAGRA', 'K1'), 'float32',
+     [-3777336.024, 3484898.411, 3765313.697],
+     [-0.18598965, 0.1531668, -0.32495147,
+      0.1531668, 0.3495183, -0.1708744,
+      -0.32495147, -0.1708744, -0.16352864]),
+    (('LIGO-INDIA', 'LIO', 'I1'), 'float32',
+     [1450526.82294155, 6011058.39047265, 1558018.27884102],
+     [0.47082368, -0.12090825, 0.0279526,
+      -0.12090825, -0.00105003, 0.11583696,
+      0.0279526, 0.11583696, -0.46977365]),
+]
+_DETECTORS = {name: (np.array(location, dtype=kind), np.array(response, dtype=kind))
+              for names, kind, location, response in _TABLE for name in names}
+
+
+def add_detectors(file_name):
+    '''Add detectors from an ini file. Each section is a name, with location (3 numbers) and response (9 numbers).'''
+    config = configparser.ConfigParser()
+    if not config.read(file_name):
+        raise ValueError(f"detector_file '{file_name}' does not exist.")
+    for name in config.sections():
+        location, response = (np.array(config.get(name, key, fallback='').replace(',', ' ').split(), dtype=float)
+                              for key in ('location', 'response'))
+        if location.size != 3 or response.size != 9:
+            raise ValueError(f"Detector {name} in {file_name} needs 3 numbers for location and 9 for response.")
+        if name in _DETECTORS and not (np.allclose(location, _DETECTORS[name][0]) and np.allclose(response, _DETECTORS[name][1])):
+            raise ValueError(f"Detector {name} in {file_name} has the name of a detector that PyStoch already knows.")
+        _DETECTORS.setdefault(name, (location, response))
+
 
 def gmst_calculate(gps_time):
-    """
-    Convert Global Positioning System Time (GPST) to Greenwich Median
-    Sidereal Time (GMST)
+    '''Greenwich mean sidereal time in rad, not reduced to one turn.
 
-    GMST is calculated from astropy modules.
-    Default GMST model is the latest IAU GMST precision model (IAU2006). 
-    Default conversion scale from GPST is UT1.
+    The same as GPStoGreenwichMeanSiderealTime.m of the Matlab pipeline.'''
+    return EARTH_RATE * (gps_time - GPS2000) + GMST2000
 
-    Parameters
-    ----------
-    gpsTime: float
-             Global Positioning System Time
-
-    Returns
-    -------
-    gmstw: float
-           Greenwich Median Sidereal Time in radian
-    """
-
-    ### FIXME: Should be an option to choose GMST model in parameter.ini ###
-
-    ## GMST Reference Time
-    #reference_time =    630763213 #1126259462
-
-    ##gmst_reference = gpstogmst(reference_time)
-    #gmst_reference = Time(reference_time, format='gps',location=(0, 0)).sidereal_time('mean').rad
-
-    ## Sideral Time
-    #sday1 = float(sday.si.scale)
-
-    ## Difference in phase
-    #dphase = (gps_time - reference_time) / sday1 * (2.0 * np.pi)
-
-    ## Greenwich Median Sideral Time (GMST)
-    #gmst_estimate = (gmst_reference + dphase) % (2.0 * np.pi)
-
-    # Matching matapps/packages/stochastic/trunk/Utilities/GPStoGreenwichMeanSiderealTime.m
-    #wearth = 2.0*np.pi * (1/365.2425 +1) / 86400.0
-    #same thing in hours / sec
-    #w=wearth/pi*12
-
-    # Earth's angular speed
-    wearth = 7.292115838261945e-05
-
-    # GPS time for 1/1/2000 00:00:00 UTC
-    GPS2000 = 630720013.0
-
-    #sidereal time at GPS2000,in rad
-    # from http://www.csgnetwork.com/siderealjuliantimecalc.html
-    #sT0=6+39/60+51.251406103947375/3600
-    #sT0 = (6.0+39.0/60.0+51.251406103947375/3600.0) * np.pi/12.0
-    sT0 = 1.7446930362926378
-
-    gmst_estimate = wearth * (gps_time - GPS2000) + sT0;
-
-    return gmst_estimate
 
 def gwdetectors(detector):
-    """
-    Location and response matrix data for the specified
-    gravitational wave detectors
-
-    References
-    ----------
-    https://dcc.ligo.org/public/0072/P000006/000/P000006-D.pdf
-
-    https://journals.aps.org/prd/pdf/10.1103/PhysRevD.63.042003
-
-    Parameters
-    ----------
-    detector: string
-              Gravitational wave detector name
-              Valid detector name string
-              ["GEO", "G1", "G", "LHO", "H1", "H2", "H",
-              "LLO", "L1", "L", "VIRGO", "V1", "V", "KAGRA", "K1", "LIGO-INDIA", "LIO", "I1"]
-
-    Returns
-    -------
-    detector_location: numpy array
-                       Detector location data corresponding to the speed of
-                       light travel time from the center of the Earth.
-
-    detector_response: numpy array
-                       Detector response matrices are dimensionless.
-    """
-
-    # GEO600 detector
-    if bool(set([detector]).issubset(set(["GEO", "G1", "G"]))):
-        g_location = ARRAY([+3856309.94926000, +666598.95631699,
-                            +5019641.41724999], dtype='float64')
-
-        g_response = ARRAY([-0.096824981272, -0.365782320499, 0.122137293220,
-                           -0.365782320499, 0.222968116403, 0.249717414379,
-                           0.122137293220, 0.249717414379, -0.126143142581],
-                           dtype='float64')
-
-        GEO = {'Detector Name': detector, 'Response': g_response,
-               'Location': g_location}
-
-        return GEO
-
-    # LIGO Hanford 2k and 4km detectors
-    if bool(set([detector]).issubset(set(["LHO", "H1", "H2", "H"]))):
-        h_location = ARRAY([-2161414.92635999, -3834695.17889000,
-                            4600350.22664000], dtype='float64')
-
-        h_response = ARRAY([-0.392614096403, -0.077613413334, -0.247389048338,
-                           -0.077613413334, 0.319524079561, 0.227997839451,
-                           -0.247389048338, 0.227997839451, 0.073090031743],
-                           dtype='float64')
-
-        LHO = {'Detector Name': detector, 'Response': h_response,
-               'Location': h_location}
-
-        return LHO
-
-    # LIGO Livingston 2k detector
-    if bool(set([detector]).issubset(set(["LLO", "L1", "L"]))):
-        l_location = ARRAY([-74276.04472380, -5496283.71970999,
-                            3224257.01744000], dtype='float64')
-
-        l_response = ARRAY([0.411280870438, 0.140210270882, 0.247294589877,
-                           0.140210270882, -0.109005689621, -0.181615635753,
-                           0.247294589877, -0.181615635753, -0.302275151014],
-                           dtype='float64')
-
-        LLO = {'Detector Name': detector, 'Response': l_response,
-               'Location': l_location}
-
-        return LLO
-
-    # Virgo detector
-    if bool(set([detector]).issubset(set(["VIRGO", "V1", "V"]))):
-        v_location = ARRAY([4546374.09900000, 842989.69762600,
-                            4378576.96241000], dtype='float64')
-
-        v_response = ARRAY([0.243874043226, -0.099083781242, -0.232576221228,
-                           -0.099083781242, -0.447825849056, 0.187833100557,
-                           -0.232576221228, 0.187833100557, 0.203951805830],
-                           dtype='float64')
-
-        VIRGO = {'Detector Name': detector, 'Response': v_response,
-                 'Location': v_location}
-
-        return VIRGO
+    '''Location (m) and response matrix (9 numbers) of a detector, as a dictionary.'''
+    if detector not in _DETECTORS:
+        raise ValueError(f'Unknown detector {detector!r}. Use one of {list(_DETECTORS)}.')
+    location, response = _DETECTORS[detector]
+    return {'Detector Name': detector, 'Response': response, 'Location': location}
 
 
+def light_travel_time(ifo1, ifo2):
+    '''Light travel time between two detectors, in seconds.'''
+    return float(np.linalg.norm(gwdetectors(ifo1)['Location'] - gwdetectors(ifo2)['Location'])) / C_SI
 
-    # KAGRA detector
-    if bool(set([detector]).issubset(set(["KAGRA", "K1"]))):
-        v_location = ARRAY([-3777336.024,  3484898.411,  3765313.697],dtype='float32')
-
-        v_response = ARRAY([-0.18598965,  0.1531668 , -0.32495147,
-                            0.1531668 ,  0.3495183 , -0.1708744,
-                            -0.32495147, -0.1708744 , -0.16352864], dtype='float32')
-
-        KAGRA = {'Detector Name': detector, 'Response': v_response,
-                 'Location': v_location}
-
-        return KAGRA
-
-
-    # LIGO-INDIA detector
-    if bool(set([detector]).issubset(set(["LIGO-INDIA","LIO", "I1"]))):
-        v_location = ARRAY([1450526.82294155, 6011058.39047265, 1558018.27884102], dtype='float32')
-        
-        v_response = ARRAY([0.47082368, -0.12090825,  0.0279526,
-                            -0.12090825, -0.00105003, 0.11583696,
-                            0.0279526 ,  0.11583696, -0.46977365],dtype='float32')
-
-        LIO = {'Detector Name': detector, 'Response': v_response,
-                 'Location': v_location}
-
-        return LIO
-
-
-    else:
-        detector_list = ["GEO", "G1", "G", "LHO", "H1", "H2", "H",
-                         "LLO", "L1", "L", "VIRGO", "V1", "V", "KAGRA", "K1", "LIGO-INDIA", "LIO", "I1"]
-
-        print("      !---- Detector name should be from the list")
-
-        print("           ", detector_list)
-
-        sys.exit()
 
 def ehat(phi, theta):
-    """
-    Cartesian source direction
-
-    Parameters
-    ----------
-    phi: float
-         Range = [0, 2 pi)
-
-    theta: float
-           Range = [0, pi]
-
-    Returns
-    -------
-    ehat_src: numpy array
-              Source direction
-    """
-
-    COStheta = COS(theta)
-    SINtheta = SIN(theta)
-    COSphi   = COS(phi)
-    SINphi   = SIN(phi)
+    '''Cartesian direction for the hour angle phi and the declination theta, as (x y z, ...).'''
+    cos_theta = np.cos(theta)
+    return np.stack(np.broadcast_arrays(np.cos(phi) * cos_theta, -np.sin(phi) * cos_theta, np.sin(theta)))
 
 
-    ehat_x =  COSphi * COStheta
-    ehat_y = -SINphi * COStheta
-    ehat_z =  SINtheta
-    ehat_src = np.array([ehat_x, ehat_y, ehat_z], dtype=object)
+def arrival_time(detector, gps_time, phi, theta):
+    '''Arrival time at a detector with respect to the centre of the Earth, in seconds.
 
-    return ehat_src
+    phi is the right ascension and theta the polar angle (pi/2 - declination) of the source, in rad.'''
+    direction = ehat(gmst_calculate(gps_time) - phi, np.pi / 2 - theta)
+    return np.tensordot(gwdetectors(detector)['Location'], direction, axes=1) / C_SI
 
-intervals = (
-    ('weeks', 604800),  # 60 * 60 * 24 * 7
-    ('days', 86400),    # 60 * 60 * 24
-    ('hours', 3600),    # 60 * 60
-    ('minutes', 60),
-    ('seconds', 1),
-    )
+
+def combined_antenna_response_t_delay(ifo1, ifo2, gps_time, phi, theta, GW_polarization='T'):
+    '''Combined antenna response of two detectors, and the time delay between them in seconds.
+
+    With the unit vectors m, n perpendicular to the direction l of the source, the response is the sum over::
+
+        'T', tensor:  plus (mm - nn) and cross (mn + nm)
+        'V', vector:  x (ml + lm) and y (nl + ln)
+        'S', scalar:  breathing (mm + nn) and longitudinal (sqrt(2) ll)
+
+    of the products of the two detectors (Nishizawa et al., arXiv:0903.0528).
+
+    gps_time, phi (right ascension, rad) and theta (polar angle, rad) are broadcast against each other, so
+    gps_time of shape (segments, 1) gives (segments, pixels).'''
+    if GW_polarization not in POLARIZATIONS:
+        raise ValueError(f'Unknown polarization {GW_polarization!r}. Use one of {POLARIZATIONS}.')
+    hour = gmst_calculate(gps_time) - phi
+    sin_h, cos_h, sin_t, cos_t = np.sin(hour), np.cos(hour), np.sin(theta), np.cos(theta)
+    # unit vectors perpendicular to the direction of the source
+    m = np.stack(np.broadcast_arrays(-sin_h, -cos_h, 0.0 * sin_t))
+    n = np.stack(np.broadcast_arrays(-cos_h * cos_t, sin_h * cos_t, sin_t))
+    along = np.stack(np.broadcast_arrays(-cos_h * sin_t, sin_h * sin_t, -cos_t))
+
+    def pattern(detector):
+        response = gwdetectors(detector)['Response'].reshape(3, 3)
+
+        def on(a, b):
+            return np.sum(a * np.tensordot(response, b, axes=1), axis=0)
+        if GW_polarization == 'T':
+            return on(m, m) - on(n, n), on(n, m) + on(m, n)
+        if GW_polarization == 'V':
+            return on(m, along) + on(along, m), on(n, along) + on(along, n)
+        return on(m, m) + on(n, n), np.sqrt(2) * on(along, along)
+
+    (first1, second1), (first2, second2) = pattern(ifo1), pattern(ifo2)
+    delay = arrival_time(ifo2, gps_time, phi, theta) - arrival_time(ifo1, gps_time, phi, theta)
+    return np.squeeze(first1 * first2 + second1 * second2), np.squeeze(delay)
+
 
 def display_time(seconds, granularity=2):
-    """
-    FIXME: Function used to display the time
-    """
+    '''A time in words, such as "1 hour, 1 minute".'''
     result = []
-    for name, count in intervals:
-        value = seconds // count
+    for name, count in (('weeks', 604800), ('days', 86400), ('hours', 3600), ('minutes', 60), ('seconds', 1)):
+        value = int(seconds // count)
         if value:
             seconds -= value * count
-            if value == 1:
-                name = name.rstrip('s')
-            result.append("{} {}".format(value, name))
+            result.append(f"{value} {name.rstrip('s') if value == 1 else name}")
     return ', '.join(result[:granularity])
-
-def arrival_time(detNAME, gpsTIME, phi, theta):
-    """
-    Arrival time of Gravitational Wave at the detector with respect to a given
-    GPS time, right ascension, and declination.
-
-    The velocity of light in vacuum
-    C_SI  = 299792458e0    m s^-1
-
-    Parameters
-    ----------
-    detNAME: string
-             Gravitational Wave detector name
-
-             Valid detector name string
-              ["GEO", "G1", "G", "LHO", "H1", "H2", "H",
-              "LLO", "L1", "L", "VIRGO", "V1", "V", "KAGRA", "K1", "LIGO-INDIA", "LIO", "I1"]
-
-    gpsTIME: float or int
-             Global Positioning System Time.
-
-    phi: float
-         Range = [0, 2 pi)
-         The right ascension angle (in rad) of the signal.
-
-    theta: float
-           Range = [0, pi]
-           The declination angle (in rad) of the signal
-
-    Returns
-    -------
-    tarrival: float
-              Time of arrival at the detector
-    """
-
-    # Right ascension
-    ra = gmst_calculate(gpsTIME) - phi
-
-    # Declination
-    dec = (np.pi/2) - theta
-
-    # Time of arrival
-    tarrival = np.dot(ehat(ra, dec), gwdetectors(detNAME)['Location']) / C_SI
-
-    return tarrival
-
-def combined_antenna_response_t_delay(*args, GW_polarization="T"):
-    """
-    Combined antenna response and the time delay between two Gravitational wave
-    detectors in the given GPS time
-
-    Parameters
-    ----------
-    *args:  Variable length argument list.
-            ifo1: string
-                  The First interferometer name.
-
-            ifo2: string
-                  The Second interferometer name.
-
-            gpstARRAY: array-like
-                       Global Positioning System Time.
-
-            phi: list or array-like
-                 Range = [0, 2 pi)
-                 The right ascension angle (in rad) of the signal.
-
-            theta: list or array-like
-                   Range = [0, pi]
-                   The declination angle (in rad) of the signal
-
-            psi: list or array-like
-                 Range = [0, pi)
-                 The polarization angle (in rad) of the source.
-
-            GW_polarization: string
-                Gravitational Wave Polarization
-                Default value: T for Tensor.
-                values: T for Tensor, S for Scalar, and V for Vector
-
-    Returns
-    -------
-    combined_response: array-like
-                       Combined Antenna Response FPlus and FCross (for Tensor),
-                       Fb and Fl (for Scalar), and Fx and Fy (for Vector)
-                       from the two Gravitational wave  detectors
-
-    time_delay: array-like
-                The time delay between two Gravitational wave detectors.
-    """
-
-    # Condition for single process analysis
-    if len(args) == 5:
-        ifo1, ifo2, gpsTIME, phi, theta = args
-        psi = 0
-    if len(args) == 6:
-        ifo1, ifo2, gpsTIME, phi, theta, psi = args
-
-    # Right ascension
-    gha = gmst_calculate(gpsTIME) - phi
-
-    # Declination
-    #dec = (np.pi/2) - theta
-
-
-    SINgha = SIN(gha)
-    COSgha = COS(gha)
-
-    SINtheta = SIN(theta)
-    COStheta = COS(theta)
-
-
-    # Unit vectors (when psi is non zero)
-    #m1 = -COSpsi * SINgha - SINpsi * COSgha * SINdec
-    #m2 = -COSpsi * COSgha + SINpsi * SINgha * SINdec
-    #m3 = SINpsi * COSdec
-
-    m1 = -SINgha
-    m2 = -COSgha
-    m3 =  0.0
-    m123 = ARRAY([m1, m2, m3], dtype=object)
-
-    # when psi is non zero
-    #n1 = SINpsi * SINgha - COSpsi * COSgha * SINdec
-    #n2 = SINpsi * COSgha + COSpsi * SINgha * SINdec
-    #n3 = COSpsi * COSdec
-
-    # Allen Romano
-    #n1 =  COSgha * COStheta
-    #n2 = -SINgha * COStheta
-    #n3 = -SINtheta
-
-    n1 = -COSgha * COStheta
-    n2 =  SINgha * COStheta
-    n3 =  SINtheta
-    n123 = ARRAY([n1, n2, n3], dtype=object)
-
-    #Following Nishizawa et. al. arXiv:0903.0528 & Romano Living Review
-
-    l1 = -COSgha * SINtheta
-    l2 =  SINgha * SINtheta
-    l3 =  -COStheta
-    l123 = ARRAY([l1, l2, l3], dtype=object)
-
-
-    if GW_polarization == "T": # Source direction - Plus (+) and Cross (x) --> tensor-type (spin-2) GWs
-
-        # Combined response plus
-        # eplus = mm - nn
-        eplus = np.tensordot(m123, m123, axes=0).flatten() - np.tensordot(n123, n123, axes=0).flatten()
-        combined_response = np.dot(eplus, gwdetectors(ifo1)['Response']) * np.dot(eplus, gwdetectors(ifo2)['Response'])
-        eplus = None
-
-        # Combined response cross
-        # ecross = mn + nm
-        ecross = np.tensordot(m123, n123, axes=0).flatten() + np.tensordot(n123, m123, axes=0).flatten()
-        combined_response = combined_response + np.dot(ecross, gwdetectors(ifo1)['Response']) * np.dot(ecross, gwdetectors(ifo2)['Response'])
-        ecross = None
-
-#    elif GW_polarization == "S": # Source direction - Breathing (B) and Longitudinal (L) --> scalar-type (spin-0) GWs
-#
-#        # Combined response B
-#        # eB = mm + nn
-#        eB = np.tensordot(m123, m123, axes=0).flatten() + np.tensordot(n123, n123, axes=0).flatten()
-#        combined_response = np.dot(eB, gwdetectors(ifo1)['Response']) * np.dot(eB, gwdetectors(ifo2)['Response'])
-#        eB = None
-#
-#        # Combined response L
-#        # eL = sqrt(2) ll
-#        eL = np.sqrt(2) * np.tensordot(l123, l123, axes=0).flatten()
-#        combined_response = combined_response + np.dot(eL, gwdetectors(ifo1)['Response']) * np.dot(eL, gwdetectors(ifo2)['Response'])
-#        eL = None
-#
-#    elif GW_polarization == "V": # Source direction - X and Y --> vector-type (spin-1) GWs
-#
-#        # Combined response X
-#        # eX = ml +lm
-#        eX = np.tensordot(m123, l123, axes=0).flatten() + np.tensordot(l123, m123, axes=0).flatten()
-#        combined_response = np.dot(eX, gwdetectors(ifo1)['Response']) * np.dot(eX, gwdetectors(ifo2)['Response'])
-#        eX = None
-#
-#        # Combined response Y
-#        # eY = nl + ln
-#        eY = np.tensordot(n123, l123, axes=0).flatten() + np.tensordot(l123, n123, axes=0).flatten()
-#        combined_response = combined_response + np.dot(eY, gwdetectors(ifo1)['Response']) * np.dot(eY, gwdetectors(ifo2)['Response'])
-#        eY = None
-
-    else:
-        print('Acceptable values of Polarization are: T = Tensor (default), S = Scalar, V = Vector')
-        sys.exit('Error: unknown polarization')
-
-    time_delay = arrival_time(ifo2, gpsTIME, phi, theta) - arrival_time(ifo1, gpsTIME, phi, theta)
-
-    return np.squeeze(combined_response), np.squeeze(time_delay)

@@ -9,6 +9,8 @@ Public API
 The main building blocks are available directly from the top level, e.g.::
 
     import pystoch
+    files = pystoch.run("parameters.ini", nside=16)      # the same as the program pystoch
+    results = pystoch.load_results(files[0])
     params = pystoch.PystochParam("parameters.ini")
     H1 = pystoch.gwdetectors("H1")
 
@@ -18,27 +20,30 @@ itself stays lightweight and does not pull in healpy/gwpy/etc.
 
 # Keep this in sync with the version in pyproject.toml.
 # tests/test_version.py fails the build if the two ever drift apart.
-__version__ = "1.2.5"
+__version__ = "1.3.0"
 
 # name -> submodule it lives in (imported on first access; see __getattr__)
 _LAZY = {
+    # the whole calculation
+    "run": "pystoch.pipeline",
     # parameters, framesets, results, and map-making
-    "PystochParam": "pystoch.pystoch_class_and_mapping",
-    "FramesetParam": "pystoch.pystoch_class_and_mapping",
-    "FramesetIntermediates": "pystoch.pystoch_class_and_mapping",
-    "PystochResults": "pystoch.pystoch_class_and_mapping",
-    "calculate_maps": "pystoch.pystoch_class_and_mapping",
-    "calculate_maps_wrapper": "pystoch.pystoch_class_and_mapping",
-    "calculate_fisher_diag": "pystoch.pystoch_class_and_mapping",
+    "PystochParam": "pystoch.parameters",
+    "FramesetParam": "pystoch.parameters",
+    "FramesetIntermediates": "pystoch.frameset",
+    "PystochResults": "pystoch.reference",
+    "calculate_maps": "pystoch.reference",
+    "calculate_fisher_diag": "pystoch.reference",
+    "make_searches": "pystoch.searches",
+    "load_results": "pystoch.output",
     # frame loading, spectral index, notching, SpH helpers
-    "load_frame_data": "pystoch.pystoch_functions",
-    "seed_matrices": "pystoch.pystoch_functions",
-    "make_notch_array": "pystoch.pystoch_functions",
-    "spectral_index": "pystoch.pystoch_functions",
-    "complex_getlm": "pystoch.pystoch_functions",
-    "complex_map2alm": "pystoch.pystoch_functions",
-    "part_alm": "pystoch.pystoch_functions",
-    "fisher_zeros": "pystoch.pystoch_functions",
+    "load_frame_data": "pystoch.folded_data",
+    "seed_matrices": "pystoch.seeds",
+    "make_notch_array": "pystoch.spectrum",
+    "spectral_index": "pystoch.spectrum",
+    "complex_getlm": "pystoch.sph",
+    "complex_map2alm": "pystoch.sph",
+    "part_alm": "pystoch.sph",
+    "fisher_zeros": "pystoch.sph",
     # detector geometry and antenna response
     "gwdetectors": "pystoch.detectors",
     "gmst_calculate": "pystoch.detectors",

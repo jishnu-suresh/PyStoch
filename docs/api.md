@@ -9,7 +9,7 @@ These are re-exported from `pystoch` for convenience and can be imported
 directly, e.g. `from pystoch import PystochParam, calculate_maps, gwdetectors`:
 
 `PystochParam`, `FramesetParam`, `FramesetIntermediates`, `PystochResults`,
-`calculate_maps`, `calculate_maps_wrapper`, `calculate_fisher_diag`,
+`make_searches`, `load_results`, `calculate_maps`, `calculate_fisher_diag`,
 `load_frame_data`, `seed_matrices`, `make_notch_array`, `spectral_index`,
 `complex_getlm`, `complex_map2alm`, `part_alm`, `fisher_zeros`,
 `gwdetectors`, `gmst_calculate`, `combined_antenna_response_t_delay`,
@@ -27,14 +27,72 @@ They are documented in full under their defining modules below.
 ## Map-making functions
 
 ```{eval-rst}
-.. automodule:: pystoch.pystoch_functions
+.. automodule:: pystoch.folded_data
+   :members:
+
+.. automodule:: pystoch.spectrum
+   :members:
+
+.. automodule:: pystoch.seeds
+   :members:
+
+.. automodule:: pystoch.sph
    :members:
 ```
 
-## Parameter classes and mapping
+## The whole calculation
 
 ```{eval-rst}
-.. automodule:: pystoch.pystoch_class_and_mapping
+.. automodule:: pystoch.pipeline
+   :members:
+```
+
+## Parameters and data
+
+```{eval-rst}
+.. automodule:: pystoch.parameters
+   :members:
+
+.. automodule:: pystoch.frameset
+   :members:
+```
+
+## Searches
+
+```{eval-rst}
+.. automodule:: pystoch.searches
+   :members:
+
+.. automodule:: pystoch.searches.base
+   :members:
+
+.. automodule:: pystoch.searches.pixels
+   :members:
+
+.. automodule:: pystoch.searches.harmonics
+   :members:
+
+.. automodule:: pystoch.searches.directions
+   :members:
+
+.. automodule:: pystoch.rings
+   :members:
+```
+
+## Direct calculation
+
+```{eval-rst}
+.. automodule:: pystoch.reference
+   :members:
+```
+
+## Results
+
+```{eval-rst}
+.. automodule:: pystoch.output
+   :members:
+
+.. automodule:: pystoch.combine
    :members:
 ```
 
@@ -48,5 +106,8 @@ They are documented in full under their defining modules below.
    :members:
 
 .. automodule:: pystoch.cli.make_maps
+   :members:
+
+.. automodule:: pystoch.cli.check_maps
    :members:
 ```

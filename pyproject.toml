@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=64", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pystoch"
-version = "1.2.5"
+version = "1.3.0"
 description = "A Python package for Stochastic Gravitational Wave background map-making from folded data"
 readme = "README.md"
-requires-python = ">=3.8"
-license = { text = "MIT" }
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "Anirban Ain", email = "anirban.ain@ligo.org" },
     { name = "Jishnu Suresh", email = "jishnu.suresh@ligo.org" },
@@ -19,7 +20,6 @@ keywords = ["gravitational-waves", "stochastic", "SGWB", "healpix", "map-making"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: Unix",
     "Operating System :: MacOS",
     "Operating System :: POSIX",
@@ -35,10 +35,12 @@ dependencies = [
     "h5py>=2.10",
     "tqdm>=4.42",
     "gwpy>=2.0",
+    "threadpoolctl>=2.0",
 ]
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "matplotlib"]
+examples = ["matplotlib", "jupyter"]
 
 [project.urls]
 Homepage = "https://github.com/jishnu-suresh/PyStoch"
@@ -50,12 +52,24 @@ Issues = "https://github.com/jishnu-suresh/PyStoch/issues"
 read_frames = "pystoch.cli.read_frames:main"
 convert_frames = "pystoch.cli.convert_frames:main"
 pystoch = "pystoch.cli.make_maps:main"
+pystoch_check = "pystoch.cli.check_maps:main"
 
 [tool.setuptools]
-packages = ["pystoch", "pystoch.cli"]
+packages = ["pystoch", "pystoch.cli", "pystoch.searches", "pystoch.data"]
 
 [tool.setuptools.package-data]
-pystoch = ["data/*.ini"]
+"pystoch.data" = ["*.ini"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 170
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B905"]           # zip() without strict, which needs Python 3.10
+
+[tool.ruff.lint.per-file-ignores]
+"*.ipynb" = ["E402"]

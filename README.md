@@ -62,194 +62,156 @@ year = "2021"
 
 ## Installation
 
-PyStoch is distributed on PyPI:
-
 ```
 pip install pystoch
 ```
 
-This installs the `pystoch` Python package and three command-line tools:
-`read_frames`, `convert_frames`, and `pystoch`.
+From a copy of this repository: `pip install .`
 
-> **Note:** reading `.gwf` frames through `gwpy` additionally requires a frame
-> backend (`lalframe` or `framel`), which is best installed via conda or your
-> system package manager.
+This installs the `pystoch` Python package and four command-line programs: `read_frames`, `convert_frames`, `pystoch`
+and `pystoch_check`. Reading `.gwf` frames also needs a frame library (`lalframe` or `framel`).
 
-After installation, copy the bundled `parameters.ini` template into your
-working directory and edit it for your run. Its location can be found with:
+Copy the template of `parameters.ini` to your working folder and edit it:
 
 ```
 python -c "import pystoch, os; print(os.path.join(os.path.dirname(pystoch.__file__), 'data', 'parameters.ini'))"
 ```
 
-## Instructions
+## Making maps
 
-###### See the following call recording for a detailed tutorial:
-- https://dcc.ligo.org/LIGO-G2201754 (latest version)
-- https://dcc.ligo.org/LIGO-G2000630 (old version, but contains the folding tutorial)
-  
-There are three steps to running this code:
+`examples/first_map.ipynb` is a short notebook: it simulates a day of folded data, makes a map, and finds the source. Start with it.
 
-1. Read `gwf` frames and collect parameters. (`read_frames`)
+Tutorials: https://dcc.ligo.org/LIGO-G2201754 (latest) and https://dcc.ligo.org/LIGO-G2000630 (older, with the folding).
 
-2. Convert `gwf` frames into hdf5 format. (`convert_frames`)
+1. Put the folded frames of each dataset in its own folder; this is a **frameset**. All its frames must have the same
+   parameters. `frames_location` in `parameters.ini` is the parent of the framesets, for example `./frames` for
+   `./frames/O2_H1L1` and `./frames/O2_H1V1`.
+2. `read_frames` writes `framesets.ini`, with the parameters of each frameset. Check them. If there is already a
+   `framesets.ini` with other contents, it is kept as `framesets_old.ini`. Framesets with
+   `process: True` are used by the next programs.
+3. `convert_frames` writes the frames of each frameset to one hdf5 file in its folder. This is needed only once.
+4. `pystoch` makes the maps.
 
-3. Making maps. (`pystoch`)
-
-The parameter file for the calculation is `parameters.ini`
-
-  
-The steps are discussed in detail in the following.
-
-### Read gwf frames and collect parameters. (read_frames)
-
-
-All the frames you want to process should be kept in a subdirectories. These subdirectories are the framesets.
-
-e.g., If you have some FSID frames (gwf format) for O2 run from the H1L1 baseline, keep them in a directory ./frames/O2_H1L1. So now you have a frameset O2_H1L1.
-If you have another set of frames for O2 run from the H1L1 baseline with other parameters, you can keep them in a directory ./frames/O2_H1L1_NoOverlap.
-Now you have another frameset O2_H1L1_NoOverlap. You can name framesets at your convenience, e.g., O2_H1L1_Albert, O2_H1L1_25September, use_this_one, etc.
-
-You can have framesets of different baselines, e.g., O2_H1V1, O1_L1V1, etc.
-
-*Remember*: All frames in a frameset are assumed to have the same parameters (duration, sampling rate, etc.).
-  
-After you copy the frames, you can just look at the **frames_location** field in parameters.ini. This should be the parent of the framesets.
-
-Next is to run `read_frames` 
-This function uses **gwpy** and **lalframe**. 
-
-Run `./read_frames`
-  
-After it runs successfully, it will create/modify the `framesets.ini` file. Finally, all the framesets and their relevant parameters will be written.
-
-Everything should be fine if your frames follow the standard collaboration and group conventions of channel and file names.
-*But you should double-check all the parameters.*
-The `framesets.ini` file has a parameter 'process' for all framesets. If this is 'True,' that frameset will be included in the map calculation. If it is False, that frameset will be ignored.
-```
-./read_frames --help
-
-A code to check the available frames and prepare parameter list for PyStoch
-
-usage: read_frames [-h] [--param_file PARAM_FILE] [--log_file LOG_FILE] [--err_file ERR_FILE]
-
-Read parameters.ini file path from command line
-optional arguments:
-  -h, --help            show this help message and exit
-  --param_file PARAM_FILE
-                        Path to the parameters.ini file
-  --log_file LOG_FILE   Path to the log file (optional)
-  --err_file ERR_FILE   Path to the error file (optional)
-```
-### Convert gwf frames into hdf5 format. (convert_frames)
-
-After ensuring you have the correct **process** in the `framesets.ini` file and the parameters are correct, run `convert_frames`.
-
-Run `./convert_frames`
-
-This will read the gwf files and create an hdf5 file inside the frameset directory. This will speed up the process because hdf5 files are faster to read. And you have to do it only once.
-```
-./convert_frames --help
-usage: convert_frames [-h] [--param_file PARAM_FILE] [--datasets [DATASETS ...]] [--log_file LOG_FILE]
-                      [--err_file ERR_FILE]
-
-Read parameters.ini file path from command line
-
-optional arguments:
-  -h, --help            show this help message and exit
-  --param_file PARAM_FILE
-                        Path to the parameters.ini file
-  --datasets [DATASETS ...]
-                        Space-separated list of datasets to process
-  --log_file LOG_FILE   Path to the log file (optional)
-  --err_file ERR_FILE   Path to the error file (optional)
+All the programs have `--help`. Parameters can also be given on the command line, and then win over the file:
 
 ```
-
-### Making maps. (pystoch)
-  
-Now you should thoroughly check parameters.ini and framesets.ini and run `./pystoch`
-
-*The framesets with **process** True will be processed.*
-
-After completing all three steps successfully, you will find the results in a pickle file format.
-
-You can also pass the parameters as command line options if required:
-```./pystoch --help```
+pystoch --datasets O3_HL --param_nside 16 --param_f_max 500
 ```
-  ____        ____  _             _     
- |  _ \ _   _/ ___|| |_ ___   ___| |__  
- | |_) | | | \___ \| __/ _ \ / __| '_ \ 
- |  __/| |_| |___) | || (_) | (__| | | |
- |_|    \__, |____/ \__\___/ \___|_| |_|
-        |___/                           
-Stochastic Gravitational-Wave Background Map-making Pipeline
 
-usage: pystoch [-h] [--param_file PARAM_FILE] [--datasets [DATASETS ...]] [--output_prefix OUTPUT_PREFIX]
-               [--log_file LOG_FILE] [--err_file ERR_FILE] [--param_nside PARAM_NSIDE]
-               [--param_f_min PARAM_F_MIN] [--param_f_max PARAM_F_MAX] [--param_notching PARAM_NOTCHING]
-               [--param_notch_list PARAM_NOTCH_LIST] [--param_pixel PARAM_PIXEL] [--param_sph PARAM_SPH]
-               [--param_lmax PARAM_LMAX] [--param_beam PARAM_BEAM]
-               [--param_output_map_path PARAM_OUTPUT_MAP_PATH] [--param_multi_thread PARAM_MULTI_THREAD]
-               [--param_n_thread PARAM_N_THREAD] [--param_nbr PARAM_NBR] [--param_raHr PARAM_RAHR]
-               [--param_decDeg PARAM_DECDEG] [--param_direction PARAM_DIRECTION] [--param_alpha PARAM_ALPHA]
-               [--param_fRef PARAM_FREF] [--param_Hf_file PARAM_HF_FILE]
-               [--param_GW_polarization PARAM_GW_POLARIZATION] [--param_injection PARAM_INJECTION]
-               [--param_inj_map_path PARAM_INJ_MAP_PATH]
+The same from Python, for example in a notebook:
 
-Data set and Output file prefix. Other parameters should be changed in the parameter.ini file
+```python
+import pystoch
+files = pystoch.run('parameters.ini', nside=16, f_max=500)      # returns the names of the files with the results
+results = pystoch.load_results(files[0])
+```
 
-optional arguments:
-  -h, --help            show this help message and exit
-  --param_file PARAM_FILE
-                        Path to the parameter file (must end with .ini)
-  --datasets [DATASETS ...]
-                        Names of the datasets to process
-  --output_prefix OUTPUT_PREFIX
-                        Output file prefix (optional)
-  --log_file LOG_FILE   Path to the log file (optional)
-  --err_file ERR_FILE   Path to the error file (optional)
-  --param_nside PARAM_NSIDE
-                        Override nside parameter
-  --param_f_min PARAM_F_MIN
-                        Override f_min parameter
-  --param_f_max PARAM_F_MAX
-                        Override f_max parameter
-  --param_notching PARAM_NOTCHING
-                        Override notching parameter
-  --param_notch_list PARAM_NOTCH_LIST
-                        Override notch_list parameter
-  --param_pixel PARAM_PIXEL
-                        Override pixel parameter
-  --param_sph PARAM_SPH
-                        Override sph parameter
-  --param_lmax PARAM_LMAX
-                        Override lmax parameter
-  --param_beam PARAM_BEAM
-                        Override beam parameter
-  --param_output_map_path PARAM_OUTPUT_MAP_PATH
-                        Override output_map_path parameter
-  --param_multi_thread PARAM_MULTI_THREAD
-                        Override multi_thread parameter
-  --param_n_thread PARAM_N_THREAD
-                        Override n_thread parameter
-  --param_nbr PARAM_NBR
-                        Override nbr parameter
-  --param_raHr PARAM_RAHR
-                        Override raHr parameter
-  --param_decDeg PARAM_DECDEG
-                        Override decDeg parameter
-  --param_direction PARAM_DIRECTION
-                        Override direction parameter
-  --param_alpha PARAM_ALPHA
-                        Override alpha parameter
-  --param_fRef PARAM_FREF
-                        Override fRef parameter
-  --param_Hf_file PARAM_HF_FILE
-                        Override Hf_file parameter
-  --param_GW_polarization PARAM_GW_POLARIZATION
-                        Override GW_polarization parameter
-  --param_injection PARAM_INJECTION
-                        Override injection parameter
-  --param_inj_map_path PARAM_INJ_MAP_PATH
-                        Override inj_map_path parameter
+If something is wrong, `run()` raises an error and Python goes on.
+
+`pystoch_check O3_HL` compares the fast calculation with the direct one for a few frequency bins of your data.
+
+The narrowband search uses the exact direction `raHr`, `decDeg`. Older versions moved it to the centre of an nside 256 pixel,
+by up to 0.24 degrees; `nbr_nside: 256` gives the same results as those.
+
+### Several sources in one run
+
+Put them in a text file, with a name, `raHr` (hours) and `decDeg` (degrees) on each line, and give its name as `source_list`:
+
+```
+# name   raHr     decDeg
+ScoX1    16.3320  -15.6402
+SN1987A  5.5910   -69.2700
+```
+
+```
+pystoch --datasets O3_HL --param_nbr yes --param_source_list sources.txt
+```
+
+The data are loaded once. Each source has its own file, with its name in the file name.
+
+### Joint maps of several baselines
+
+With `combine_baselines: True` the maps of all the processed framesets are also added up to joint maps. `process` in
+`framesets.ini`, or `--datasets`, chooses the framesets:
+
+```
+pystoch --datasets O3_H1L1 O3_H1V1 O3_L1V1 --param_combine_baselines yes
+```
+
+They need the same frequency bins. The same file cannot be used twice, and two framesets with the same detectors give a warning:
+this is right for two observing runs, and wrong if the data overlap. The noise weights are already in the maps, so they are added
+without another weight. This assumes independent noise and a weak signal.
+
+### Polarizations
+
+`GW_polarization` is `T` (tensor), `V` (vector) or `S` (scalar), with the definitions of arXiv:0903.0528.
+
+### Memory and size of the files
+
+The folded data are read, and the hdf5 maps written, a part of the band at a time. `precision: single` halves the size of the maps
+(hdf5 only, about 7 digits). The calculation and the beam matrices stay in double precision.
+
+### More detectors
+
+Give `detector_file` the name of an ini file with a section for each new detector: `location` has the 3 coordinates in metres from
+the centre of the Earth, and `response` the 9 numbers of the response matrix, row by row.
+
+### Order of the frequencies
+
+The threads finish in any order, but nothing is joined afterwards: every block of bins is written to its own place. At the end
+of each run `pystoch` checks that every bin was written exactly once. It also reads the data of 16 frequencies from the file again
+and compares those maps with the direct calculation. If something does not agree, the run stops and writes no file.
+
+## Results
+
+Results are never replaced. A second run on the same day gets `_v2` at the end of its file names, the next `_v3`, and so on.
+
+One file for each basis, in `output_map_location`, and a JSON summary with the parameters, the band, the run time, the checks and
+the loudest SNR of each source. In hdf5 files, which are the default, arrays are datasets and the parameters are attributes. With
+`output_format: pickle` the file is a dictionary, as in older versions. Maps have the shape (frequency, pixel) or (frequency, lm).
+
+| Name | Contents |
+|---|---|
+| `f_all`, `notch_array` | frequencies, and False where a bin is notched |
+| `map_dirty_pix`, `map_dirty_sph` | dirty maps |
+| `fisher_diag` | diagonal of the beam matrix in the pixel basis, for every frequency |
+| `fisher_full_pix`, `fisher_full_sph` | beam matrix summed over the frequencies (only with `beam: True`) |
+| `map_inj_mat_pix`, `map_inj_mat_sph` | dirty maps of the injected sky (`injection: True`) |
+| `ptEst`, `sig`, `map_snr` | narrowband search: strain power in each bin (one-sided, both polarizations), error bar, SNR (`nbr: True`, with `alpha: 3`) |
+
+```python
+from pystoch import load_results
+maps = load_results('output/Pixel_O3_HL_16_01012027.hdf5')    # or .pkl
+maps.describe()                                               # arrays, axes, contents
+maps['map_dirty_pix'][100:200]                                # 100 frequencies; for hdf5 only these are read
+broadband = maps.broadband('map_dirty_pix', f_min=20, f_max=500).real
+```
+
+## The code
+
+| File | Contents |
+|---|---|
+| `pipeline.py` | `run()`: the whole calculation, from the parameters to the files |
+| `parameters.py`, `frameset.py` | parameters, and the data of a frameset with its weights |
+| `folded_data.py`, `spectrum.py` | reading the folded data; `H(f)` and the notches |
+| `detectors.py`, `seeds.py` | detector positions, sidereal time, antenna response; the directions of a search |
+| `searches/` | the fast sums: `pixels.py`, `harmonics.py`, `directions.py`, with the common part in `base.py`. The method is explained in `__init__.py` |
+| `rings.py`, `sph.py` | waves on the rings of a map; spherical harmonics |
+| `reference.py` | `calculate_maps()`, the direct calculation |
+| `output.py` | the result files, the summary and `load_results()` |
+| `combine.py` | joint maps of several baselines |
+| `pystoch_functions.py`, `pystoch_class_and_mapping.py` | the old names, for older scripts |
+| `cli/` | the programs for the terminal, which only read the options |
+
+## Tests
+
+```
+pip install pytest
+pytest
+```
+
+`tests/test_o3hl.py` compares the results with those of the original PyStoch-Main, for small bands of the O3 H1L1
+folded data in `tests/o3hl`. `tests/test_known_signal.py` recovers a source of known strength from
+simulated noise. `tests/test_order.py` checks the order of the frequencies. Run them after every change; `.github/workflows/tests.yml`
+runs them on GitHub at every push, and checks the style with `ruff`. Without `tests/o3hl` the comparison with the original is left out. With
+`PYSTOCH_TEST_FRAMES=/folder/with/gwf` the frame programs are also tested with real frames. `benchmarks/o3hl.py` times the full band.
